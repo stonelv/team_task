@@ -42,6 +42,7 @@ builder.Services.AddAuthorization();
 // Add application services
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<ILogService, LogService>();
+builder.Services.AddScoped<ITimeEntryService, TimeEntryService>();
 
 // Configure CORS
 builder.Services.AddCors(options =>

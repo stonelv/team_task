@@ -16,6 +16,7 @@ namespace TeamTaskApp.API.Data
         public DbSet<TaskModel> Tasks { get; set; }
         public DbSet<Comment> Comments { get; set; }
         public DbSet<LogEntry> LogEntries { get; set; }
+        public DbSet<TimeEntry> TimeEntries { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

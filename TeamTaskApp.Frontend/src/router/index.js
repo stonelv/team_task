@@ -47,6 +47,18 @@ const routes = [
     name: 'Logs',
     component: () => import('../views/Logs.vue'),
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/time-entries',
+    name: 'TimeEntries',
+    component: () => import('../views/TimeEntries.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/time-stats',
+    name: 'TimeStats',
+    component: () => import('../views/TimeStats.vue'),
+    meta: { requiresAuth: true }
   }
 ]
 
