@@ -5,6 +5,7 @@
       <nav v-if="isAuthenticated">
         <router-link to="/projects">项目</router-link>
         <router-link to="/tasks">任务</router-link>
+        <router-link to="/time-entries">工时</router-link>
         <router-link to="/logs">日志</router-link>
         <button @click="logout" class="btn-logout">退出</button>
       </nav>

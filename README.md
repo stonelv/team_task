@@ -29,6 +29,15 @@
 - 记录所有用户操作
 - 按类型、实体类型筛选
 
+### 工时管理
+- 工时记录：关联项目/可选关联任务
+- 开始/结束计时功能
+- 实时计时器
+- 按项目/成员/日期筛选查询（含分页）
+- 按天与按成员汇总统计
+- CSV 导出功能
+- 权限控制：仅项目成员可见；本人可改自己的记录；项目 Owner 可查看全项目
+
 ## 技术栈
 
 ### 后端
@@ -141,6 +150,18 @@ Team_Task_2/
 
 ### 搜索
 - `GET /api/search` - 全局搜索
+
+### 工时
+- `GET /api/timeentries` - 获取工时记录列表（支持筛选和分页）
+- `GET /api/timeentries/{id}` - 获取工时记录详情
+- `POST /api/timeentries` - 创建工时记录
+- `PUT /api/timeentries/{id}` - 更新工时记录
+- `DELETE /api/timeentries/{id}` - 删除工时记录
+- `POST /api/timeentries/start` - 开始计时
+- `PUT /api/timeentries/{id}/end` - 结束计时
+- `GET /api/timeentries/stats/daily` - 按天汇总统计
+- `GET /api/timeentries/stats/member` - 按成员汇总统计
+- `GET /api/timeentries/export/csv` - 导出 CSV
 
 ## 许可证
 
