@@ -1,0 +1,28 @@
+services:
+  backend:
+    build:
+      context: ./TeamTaskApp.API
+      dockerfile: Dockerfile
+    ports:
+      - "5012:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - JWT_KEY=your_jwt_secret_key
+    volumes:
+      - ./TeamTaskApp.API:/app
+      - ./TeamTaskApp.API/data:/app/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./TeamTaskApp.Frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+networks:
+  default:
+    name: team-task-network
