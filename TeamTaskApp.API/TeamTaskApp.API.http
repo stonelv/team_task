@@ -1,6 +1,118 @@
 @TeamTaskApp.API_HostAddress = http://localhost:5012
 
-GET {{TeamTaskApp.API_HostAddress}}/weatherforecast/
-Accept: application/json
+### 测试 1: 注册用户 A
+POST {{TeamTaskApp.API_HostAddress}}/api/auth/register
+Content-Type: application/json
 
-###
+{
+  "username": "user_a",
+  "email": "user_a@test.com",
+  "password": "Test1234!"
+}
+
+### 测试 2: 登录用户 A
+POST {{TeamTaskApp.API_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "user_a@test.com",
+  "password": "Test1234!"
+}
+
+### 测试 3: 注册用户 B
+POST {{TeamTaskApp.API_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "username": "user_b",
+  "email": "user_b@test.com",
+  "password": "Test1234!"
+}
+
+### 测试 4: 登录用户 B
+POST {{TeamTaskApp.API_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "user_b@test.com",
+  "password": "Test1234!"
+}
+
+### ============ 使用用户 A 的 token 进行以下操作 ============
+@userAToken = 
+
+### 测试 5: 用户 A 创建项目
+POST {{TeamTaskApp.API_HostAddress}}/api/projects
+Authorization: Bearer {{userAToken}}
+Content-Type: application/json
+
+{
+  "name": "Test Project",
+  "description": "Test project for logs"
+}
+
+### 测试 6: 用户 A 在项目中创建任务 (会产生 Create 日志)
+POST {{TeamTaskApp.API_HostAddress}}/api/tasks/project/1
+Authorization: Bearer {{userAToken}}
+Content-Type: application/json
+
+{
+  "title": "Test Task 1",
+  "description": "This is a test task",
+  "priority": "Medium"
+}
+
+### 测试 7: 更新任务 (会产生 Update/StatusChange 日志)
+PUT {{TeamTaskApp.API_HostAddress}}/api/tasks/1
+Authorization: Bearer {{userAToken}}
+Content-Type: application/json
+
+{
+  "title": "Updated Task Title",
+  "description": "Updated description",
+  "status": "InProgress",
+  "priority": "High"
+}
+
+### ============ 开始测试日志 API ============
+
+### 测试 8: 获取所有日志 (验证分页字段)
+GET {{TeamTaskApp.API_HostAddress}}/api/logs?page=1&pageSize=10
+Authorization: Bearer {{userAToken}}
+
+### 测试 9: 按 action 筛选 (Create)
+GET {{TeamTaskApp.API_HostAddress}}/api/logs?action=Create
+Authorization: Bearer {{userAToken}}
+
+### 测试 10: 按 action 筛选 (Update)
+GET {{TeamTaskApp.API_HostAddress}}/api/logs?action=Update
+Authorization: Bearer {{userAToken}}
+
+### 测试 11: 按 action 筛选 (StatusChange)
+GET {{TeamTaskApp.API_HostAddress}}/api/logs?action=StatusChange
+Authorization: Bearer {{userAToken}}
+
+### 测试 12: 获取指定任务的日志 (task/1)
+GET {{TeamTaskApp.API_HostAddress}}/api/logs/task/1
+Authorization: Bearer {{userAToken}}
+
+### ============ 使用用户 B 的 token 测试权限 ============
+@userBToken = 
+
+### 测试 13: 用户 B 尝试访问不属于自己的任务日志 (应返回 403)
+GET {{TeamTaskApp.API_HostAddress}}/api/logs/task/1
+Authorization: Bearer {{userBToken}}
+
+### 测试 14: 用户 B 尝试通过 entityId 获取日志 (应返回空或不包含该任务)
+GET {{TeamTaskApp.API_HostAddress}}/api/logs?entityId=1
+Authorization: Bearer {{userBToken}}
+
+### ============ 分页测试 ============
+
+### 测试 15: 测试分页参数 page
+GET {{TeamTaskApp.API_HostAddress}}/api/logs?page=1&pageSize=1
+Authorization: Bearer {{userAToken}}
+
+### 测试 16: 测试分页参数 pageSize
+GET {{TeamTaskApp.API_HostAddress}}/api/logs?page=1&pageSize=2
+Authorization: Bearer {{userAToken}}

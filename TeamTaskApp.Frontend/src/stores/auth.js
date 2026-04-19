@@ -10,7 +10,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   const login = async (credentials) => {
     try {
-      const response = await api.post('/api/auth/login', credentials)
+      const response = await api.post('/auth/login', credentials)
       token.value = response.data.token
       user.value = response.data.user
       localStorage.setItem('token', response.data.token)
@@ -24,7 +24,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   const register = async (userData) => {
     try {
-      await api.post('/api/auth/register', userData)
+      await api.post('/auth/register', userData)
       return true
     } catch (error) {
       console.error('Register error:', error)

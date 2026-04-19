@@ -92,8 +92,8 @@ const searchResults = ref(null)
 const loadStats = async () => {
   try {
     const [projectsRes, tasksRes] = await Promise.all([
-      api.get('/api/projects'),
-      api.get('/api/tasks')
+      api.get('/projects'),
+      api.get('/tasks')
     ])
     
     stats.value.projectCount = projectsRes.data.length
@@ -112,7 +112,7 @@ const handleSearch = async () => {
   }
   
   try {
-    const response = await api.get('/api/search', {
+    const response = await api.get('/search', {
       params: { query: searchQuery.value }
     })
     searchResults.value = response.data
