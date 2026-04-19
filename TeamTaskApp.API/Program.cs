@@ -43,6 +43,9 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<ILogService, LogService>();
 
+// Add hosted services
+builder.Services.AddHostedService<TaskReminderService>();
+
 // Configure CORS
 builder.Services.AddCors(options =>
 {
