@@ -11,7 +11,7 @@ using TeamTaskApp.API.Data;
 namespace TeamTaskApp.API.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260419044402_InitialCreate")]
+    [Migration("20260419045305_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
