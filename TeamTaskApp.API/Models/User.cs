@@ -25,5 +25,6 @@ namespace TeamTaskApp.API.Models
         public ICollection<Task> AssignedTasks { get; set; } = new List<Task>();
         public ICollection<Comment> Comments { get; set; } = new List<Comment>();
         public ICollection<LogEntry> LogEntries { get; set; } = new List<LogEntry>();
+        public ICollection<Notification> Notifications { get; set; } = new List<Notification>();
     }
 }

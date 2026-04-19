@@ -26,4 +26,29 @@ api.interceptors.response.use(
   }
 )
 
+export const notificationApi = {
+  getNotifications: (isRead = null, limit = 50) => {
+    const params = new URLSearchParams()
+    if (isRead !== null) params.append('isRead', isRead)
+    params.append('limit', limit)
+    return api.get(`/api/notifications?${params.toString()}`)
+  },
+  
+  getUnreadCount: () => {
+    return api.get('/api/notifications/unread-count')
+  },
+  
+  markAsRead: (id) => {
+    return api.put(`/api/notifications/${id}/mark-read`)
+  },
+  
+  markAllAsRead: () => {
+    return api.put('/api/notifications/mark-all-read')
+  },
+  
+  deleteNotification: (id) => {
+    return api.delete(`/api/notifications/${id}`)
+  }
+}
+
 export default api

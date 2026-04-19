@@ -6,6 +6,13 @@
         <router-link to="/projects">项目</router-link>
         <router-link to="/tasks">任务</router-link>
         <router-link to="/logs">日志</router-link>
+        <div class="notification-container">
+          <button @click="toggleNotifications" class="btn-notification">
+            🔔
+            <span v-if="unreadCount > 0" class="notification-badge">{{ unreadCount }}</span>
+          </button>
+          <NotificationPanel />
+        </div>
         <button @click="logout" class="btn-logout">退出</button>
       </nav>
     </header>
@@ -16,20 +23,55 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
+import { useNotificationStore } from './stores/notification'
+import NotificationPanel from './components/NotificationPanel.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const notificationStore = useNotificationStore()
 
 const isAuthenticated = computed(() => authStore.isAuthenticated)
+const unreadCount = computed(() => notificationStore.unreadCount)
+
+let refreshInterval = null
 
 onMounted(() => {
   authStore.checkAuth()
+  
+  if (isAuthenticated.value) {
+    notificationStore.fetchUnreadCount()
+    startRefreshInterval()
+  }
 })
 
+onUnmounted(() => {
+  stopRefreshInterval()
+})
+
+const startRefreshInterval = () => {
+  refreshInterval = setInterval(() => {
+    if (isAuthenticated.value) {
+      notificationStore.fetchUnreadCount()
+    }
+  }, 30000)
+}
+
+const stopRefreshInterval = () => {
+  if (refreshInterval) {
+    clearInterval(refreshInterval)
+    refreshInterval = null
+  }
+}
+
+const toggleNotifications = () => {
+  notificationStore.toggleNotificationPanel()
+}
+
 const logout = () => {
+  stopRefreshInterval()
   authStore.logout()
   router.push('/login')
 }
@@ -91,6 +133,44 @@ body {
 
 .btn-logout:hover {
   background-color: #c0392b;
+}
+
+.notification-container {
+  position: relative;
+}
+
+.btn-notification {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 1.25rem;
+  cursor: pointer;
+  position: relative;
+  padding: 0.5rem;
+  border-radius: 4px;
+  transition: background-color 0.3s;
+}
+
+.btn-notification:hover {
+  background-color: #34495e;
+}
+
+.notification-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background-color: #e74c3c;
+  color: white;
+  font-size: 0.75rem;
+  font-weight: bold;
+  padding: 0.125rem 0.375rem;
+  border-radius: 50%;
+  min-width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(25%, -25%);
 }
 
 .main {
