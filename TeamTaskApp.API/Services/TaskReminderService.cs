@@ -50,12 +50,14 @@ namespace TeamTaskApp.API.Services
                 {
                     var dueDate = task.DueDate.Value;
                     var timeUntilDue = dueDate - now;
-
-                    if (timeUntilDue.TotalHours <= 24 && timeUntilDue.TotalHours > 1)
+                    
+                    const double windowHours = 0.5;
+                    
+                    if (timeUntilDue.TotalHours <= 24 + windowHours && timeUntilDue.TotalHours > 24 - windowHours)
                     {
                         await CreateReminderIfNotExistsAsync(context, task, NotificationType.TaskDueIn24Hours, "24小时");
                     }
-                    else if (timeUntilDue.TotalHours <= 1 && timeUntilDue.TotalHours > 0)
+                    else if (timeUntilDue.TotalHours <= 1 + windowHours && timeUntilDue.TotalHours > 1 - windowHours)
                     {
                         await CreateReminderIfNotExistsAsync(context, task, NotificationType.TaskDueIn1Hour, "1小时");
                     }

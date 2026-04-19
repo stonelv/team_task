@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using TaskModel = TeamTaskApp.API.Models.Task;
 
 namespace TeamTaskApp.API.Models
 {
@@ -25,7 +26,7 @@ namespace TeamTaskApp.API.Models
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public int TaskId { get; set; }
-        public Task Task { get; set; } = null!;
+        public TaskModel Task { get; set; } = null!;
 
         public int UserId { get; set; }
         public User User { get; set; } = null!;
