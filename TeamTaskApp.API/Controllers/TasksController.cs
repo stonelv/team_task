@@ -30,6 +30,72 @@ namespace TeamTaskApp.API.Controllers
             return int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         }
 
+        private Dictionary<string, object?> GetTaskValues(TaskModel task)
+        {
+            return new Dictionary<string, object?>
+            {
+                { "Title", task.Title },
+                { "Description", task.Description },
+                { "Status", task.Status.ToString() },
+                { "Priority", task.Priority.ToString() },
+                { "DueDate", task.DueDate },
+                { "AssignedToId", task.AssignedToId },
+                { "ProjectId", task.ProjectId }
+            };
+        }
+
+        private (List<string> changedFields, Dictionary<string, object?> oldValues, Dictionary<string, object?> newValues) 
+            CompareTaskChanges(TaskModel oldTask, UpdateTaskDto newDto)
+        {
+            var changedFields = new List<string>();
+            var oldValues = new Dictionary<string, object?>();
+            var newValues = new Dictionary<string, object?>();
+
+            if (oldTask.Title != newDto.Title)
+            {
+                changedFields.Add("Title");
+                oldValues["Title"] = oldTask.Title;
+                newValues["Title"] = newDto.Title;
+            }
+
+            if (oldTask.Description != newDto.Description)
+            {
+                changedFields.Add("Description");
+                oldValues["Description"] = oldTask.Description;
+                newValues["Description"] = newDto.Description;
+            }
+
+            if (oldTask.Status != newDto.Status)
+            {
+                changedFields.Add("Status");
+                oldValues["Status"] = oldTask.Status.ToString();
+                newValues["Status"] = newDto.Status.ToString();
+            }
+
+            if (oldTask.Priority != newDto.Priority)
+            {
+                changedFields.Add("Priority");
+                oldValues["Priority"] = oldTask.Priority.ToString();
+                newValues["Priority"] = newDto.Priority.ToString();
+            }
+
+            if (oldTask.DueDate != newDto.DueDate)
+            {
+                changedFields.Add("DueDate");
+                oldValues["DueDate"] = oldTask.DueDate;
+                newValues["DueDate"] = newDto.DueDate;
+            }
+
+            if (oldTask.AssignedToId != newDto.AssignedToId)
+            {
+                changedFields.Add("AssignedToId");
+                oldValues["AssignedToId"] = oldTask.AssignedToId;
+                newValues["AssignedToId"] = newDto.AssignedToId;
+            }
+
+            return (changedFields, oldValues, newValues);
+        }
+
         [HttpGet]
         public async Task<ActionResult<IEnumerable<TaskResponseDto>>> GetTasks(
             int? projectId = null,
@@ -185,7 +251,15 @@ namespace TeamTaskApp.API.Controllers
             _context.Tasks.Add(task);
             await _context.SaveChangesAsync();
 
-            await _logService.LogAsync(LogAction.Create, "Task", task.Id, userId, $"Created task: {task.Title}");
+            var newValues = GetTaskValues(task);
+            await _logService.LogWithChangesAsync(
+                LogAction.Create, 
+                "Task", 
+                task.Id, 
+                userId,
+                newValues: newValues,
+                details: $"Created task: {task.Title}"
+            );
 
             var response = await _context.Tasks
                 .Where(t => t.Id == task.Id)
@@ -246,7 +320,18 @@ namespace TeamTaskApp.API.Controllers
                 return BadRequest(new { message = "Assigned user is not a member of this project" });
             }
 
-            var oldStatus = task.Status;
+            var oldTask = new TaskModel
+            {
+                Title = task.Title,
+                Description = task.Description,
+                Status = task.Status,
+                Priority = task.Priority,
+                DueDate = task.DueDate,
+                AssignedToId = task.AssignedToId
+            };
+
+            var (changedFields, oldValues, newValues) = CompareTaskChanges(oldTask, dto);
+
             task.Title = dto.Title;
             task.Description = dto.Description;
             task.Status = dto.Status;
@@ -256,14 +341,69 @@ namespace TeamTaskApp.API.Controllers
 
             await _context.SaveChangesAsync();
 
-            if (oldStatus != dto.Status)
+            if (changedFields.Count == 0)
             {
-                await _logService.LogAsync(LogAction.StatusChange, "Task", task.Id, userId, 
-                    $"Changed task status from {oldStatus} to {dto.Status}: {task.Title}");
+                return NoContent();
             }
-            else
+
+            var statusChanged = changedFields.Contains("Status");
+            var assignChanged = changedFields.Contains("AssignedToId");
+
+            if (statusChanged)
             {
-                await _logService.LogAsync(LogAction.Update, "Task", task.Id, userId, $"Updated task: {task.Title}");
+                var statusOldValue = oldValues.ContainsKey("Status") ? oldValues["Status"]?.ToString() : null;
+                var statusNewValue = newValues.ContainsKey("Status") ? newValues["Status"]?.ToString() : null;
+                
+                await _logService.LogWithChangesAsync(
+                    LogAction.StatusChange,
+                    "Task",
+                    task.Id,
+                    userId,
+                    oldValues: new Dictionary<string, object?> { { "Status", statusOldValue } },
+                    newValues: new Dictionary<string, object?> { { "Status", statusNewValue } },
+                    changedFields: new List<string> { "Status" },
+                    details: $"Changed task status from {statusOldValue} to {statusNewValue}: {task.Title}"
+                );
+            }
+
+            if (assignChanged)
+            {
+                var oldAssignedId = oldValues.ContainsKey("AssignedToId") ? oldValues["AssignedToId"] as int? : null;
+                var newAssignedId = newValues.ContainsKey("AssignedToId") ? newValues["AssignedToId"] as int? : null;
+
+                var assignAction = newAssignedId.HasValue ? LogAction.Assign : LogAction.Unassign;
+                var assignDetails = newAssignedId.HasValue 
+                    ? $"Assigned task to user ID {newAssignedId}: {task.Title}"
+                    : $"Unassigned task: {task.Title}";
+
+                await _logService.LogWithChangesAsync(
+                    assignAction,
+                    "Task",
+                    task.Id,
+                    userId,
+                    oldValues: new Dictionary<string, object?> { { "AssignedToId", oldAssignedId } },
+                    newValues: new Dictionary<string, object?> { { "AssignedToId", newAssignedId } },
+                    changedFields: new List<string> { "AssignedToId" },
+                    details: assignDetails
+                );
+            }
+
+            var otherFields = changedFields.Where(f => f != "Status" && f != "AssignedToId").ToList();
+            if (otherFields.Count > 0)
+            {
+                var otherOldValues = otherFields.ToDictionary(f => f, f => oldValues.ContainsKey(f) ? oldValues[f] : null);
+                var otherNewValues = otherFields.ToDictionary(f => f, f => newValues.ContainsKey(f) ? newValues[f] : null);
+
+                await _logService.LogWithChangesAsync(
+                    LogAction.Update,
+                    "Task",
+                    task.Id,
+                    userId,
+                    oldValues: otherOldValues,
+                    newValues: otherNewValues,
+                    changedFields: otherFields,
+                    details: $"Updated task fields: {string.Join(", ", otherFields)} - {task.Title}"
+                );
             }
 
             return NoContent();
@@ -290,10 +430,19 @@ namespace TeamTaskApp.API.Controllers
                 return Forbid();
             }
 
+            var oldValues = GetTaskValues(task);
+
             _context.Tasks.Remove(task);
             await _context.SaveChangesAsync();
 
-            await _logService.LogAsync(LogAction.Delete, "Task", id, userId, $"Deleted task: {task.Title}");
+            await _logService.LogWithChangesAsync(
+                LogAction.Delete,
+                "Task",
+                id,
+                userId,
+                oldValues: oldValues,
+                details: $"Deleted task: {task.Title}"
+            );
 
             return NoContent();
         }
@@ -369,7 +518,14 @@ namespace TeamTaskApp.API.Controllers
             _context.Comments.Add(comment);
             await _context.SaveChangesAsync();
 
-            await _logService.LogAsync(LogAction.Comment, "Task", id, userId, $"Added comment to task: {task.Title}");
+            await _logService.LogWithChangesAsync(
+                LogAction.Comment,
+                "Task",
+                id,
+                userId,
+                newValues: new Dictionary<string, object?> { { "Comment", dto.Content } },
+                details: $"Added comment to task: {task.Title}"
+            );
 
             var response = await _context.Comments
                 .Where(c => c.Id == comment.Id)

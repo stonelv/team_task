@@ -26,4 +26,17 @@ api.interceptors.response.use(
   }
 )
 
+export const logApi = {
+  getTaskLogs: async (taskId, page = 1, pageSize = 20) => {
+    const response = await api.get(`/logs/task/${taskId}`, {
+      params: { page, pageSize }
+    })
+    return response.data
+  },
+  getAllLogs: async (params = {}) => {
+    const response = await api.get('/logs', { params })
+    return response.data
+  }
+}
+
 export default api

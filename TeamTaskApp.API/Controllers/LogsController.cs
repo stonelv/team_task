@@ -24,15 +24,24 @@ namespace TeamTaskApp.API.Controllers
             return int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         }
 
+        private async Task<bool> CanUserAccessTask(int taskId, int userId)
+        {
+            return await _context.Tasks
+                .AnyAsync(t => t.Id == taskId && t.Project.Members.Any(m => m.UserId == userId));
+        }
+
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<LogEntryResponseDto>>> GetLogs(
+        public async Task<ActionResult<PaginatedResponse<LogEntryResponseDto>>> GetLogs(
             string? entityType = null,
             int? entityId = null,
             int? userId = null,
             int page = 1,
-            int pageSize = 50)
+            int pageSize = 20)
         {
             var currentUserId = GetCurrentUserId();
+
+            if (page < 1) page = 1;
+            if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
             var query = _context.LogEntries
                 .AsQueryable();
@@ -52,6 +61,26 @@ namespace TeamTaskApp.API.Controllers
                 query = query.Where(l => l.UserId == userId.Value);
             }
 
+            if (!string.IsNullOrEmpty(entityType) && entityType == "Task" && entityId.HasValue)
+            {
+                var canAccess = await CanUserAccessTask(entityId.Value, currentUserId);
+                if (!canAccess)
+                {
+                    return Forbid();
+                }
+            }
+            else
+            {
+                var accessibleTaskIds = await _context.Tasks
+                    .Where(t => t.Project.Members.Any(m => m.UserId == currentUserId))
+                    .Select(t => t.Id)
+                    .ToListAsync();
+
+                query = query.Where(l => l.EntityType == "Task" && accessibleTaskIds.Contains(l.EntityId));
+            }
+
+            var totalCount = await query.CountAsync();
+
             var logs = await query
                 .OrderByDescending(l => l.CreatedAt)
                 .Skip((page - 1) * pageSize)
@@ -63,6 +92,9 @@ namespace TeamTaskApp.API.Controllers
                     EntityType = l.EntityType,
                     EntityId = l.EntityId,
                     Details = l.Details,
+                    OldValues = l.OldValues,
+                    NewValues = l.NewValues,
+                    ChangedFields = l.ChangedFields,
                     CreatedAt = l.CreatedAt,
                     User = new UserResponseDto
                     {
@@ -74,7 +106,76 @@ namespace TeamTaskApp.API.Controllers
                 })
                 .ToListAsync();
 
-            return Ok(logs);
+            var response = new PaginatedResponse<LogEntryResponseDto>
+            {
+                Items = logs,
+                TotalCount = totalCount,
+                Page = page,
+                PageSize = pageSize,
+                TotalPages = (int)Math.Ceiling((double)totalCount / pageSize)
+            };
+
+            return Ok(response);
+        }
+
+        [HttpGet("task/{taskId}")]
+        public async Task<ActionResult<PaginatedResponse<LogEntryResponseDto>>> GetTaskLogs(
+            int taskId,
+            int page = 1,
+            int pageSize = 20)
+        {
+            var currentUserId = GetCurrentUserId();
+
+            if (page < 1) page = 1;
+            if (pageSize < 1 || pageSize > 100) pageSize = 20;
+
+            var canAccess = await CanUserAccessTask(taskId, currentUserId);
+            if (!canAccess)
+            {
+                var taskExists = await _context.Tasks.AnyAsync(t => t.Id == taskId);
+                return taskExists ? Forbid() : NotFound();
+            }
+
+            var query = _context.LogEntries
+                .Where(l => l.EntityType == "Task" && l.EntityId == taskId);
+
+            var totalCount = await query.CountAsync();
+
+            var logs = await query
+                .OrderByDescending(l => l.CreatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(l => new LogEntryResponseDto
+                {
+                    Id = l.Id,
+                    Action = l.Action,
+                    EntityType = l.EntityType,
+                    EntityId = l.EntityId,
+                    Details = l.Details,
+                    OldValues = l.OldValues,
+                    NewValues = l.NewValues,
+                    ChangedFields = l.ChangedFields,
+                    CreatedAt = l.CreatedAt,
+                    User = new UserResponseDto
+                    {
+                        Id = l.User.Id,
+                        Username = l.User.Username,
+                        Email = l.User.Email,
+                        CreatedAt = l.User.CreatedAt
+                    }
+                })
+                .ToListAsync();
+
+            var response = new PaginatedResponse<LogEntryResponseDto>
+            {
+                Items = logs,
+                TotalCount = totalCount,
+                Page = page,
+                PageSize = pageSize,
+                TotalPages = (int)Math.Ceiling((double)totalCount / pageSize)
+            };
+
+            return Ok(response);
         }
     }
 }
