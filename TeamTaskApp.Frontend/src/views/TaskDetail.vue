@@ -59,6 +59,42 @@
           </div>
         </div>
       </div>
+
+      <div class="activity-section">
+        <h2>操作日志</h2>
+        <div v-if="logsLoading" class="loading">加载操作日志中...</div>
+        <div v-else-if="logsData.items.length === 0" class="empty-state">暂无操作日志</div>
+        <div v-else class="timeline">
+          <div v-for="log in logsData.items" :key="log.id" class="timeline-item">
+            <div class="timeline-dot" :class="getActionDotClass(log.action)"></div>
+            <div class="timeline-content">
+              <div class="timeline-header">
+                <span :class="['action-badge', log.action]">{{ getActionText(log.action) }}</span>
+                <span class="timeline-user">{{ log.user.username }}</span>
+                <span class="timeline-time">{{ formatDateTime(log.createdAt) }}</span>
+              </div>
+              <div class="timeline-details">{{ log.details }}</div>
+              <div v-if="hasChangeData(log)" class="timeline-changes">
+                <div v-for="(change, index) in parseChanges(log)" :key="index" class="change-item">
+                  <span class="change-field">{{ getFieldDisplayName(change.field) }}:</span>
+                  <span v-if="change.oldValue !== null && change.oldValue !== undefined" class="change-old">{{ formatValue(change.oldValue) }}</span>
+                  <span v-if="change.oldValue !== null && change.oldValue !== undefined && change.newValue !== null && change.newValue !== undefined" class="change-arrow">→</span>
+                  <span v-if="change.newValue !== null && change.newValue !== undefined" class="change-new">{{ formatValue(change.newValue) }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-if="logsData.totalPages > 1" class="pagination">
+          <button @click="loadPreviousLogs" :disabled="!logsData.hasPreviousPage" class="btn pagination-btn">
+            上一页
+          </button>
+          <span class="pagination-info">第 {{ logsData.page }} 页，共 {{ logsData.totalPages }} 页</span>
+          <button @click="loadNextLogs" :disabled="!logsData.hasNextPage" class="btn pagination-btn">
+            下一页
+          </button>
+        </div>
+      </div>
     </div>
     <div v-else class="empty-state">任务不存在</div>
 
@@ -108,9 +144,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import api from '../api'
+import api, { logApi } from '../api'
 
 const route = useRoute()
 const router = useRouter()
@@ -120,8 +156,19 @@ const task = ref(null)
 const comments = ref([])
 const loading = ref(true)
 const commentsLoading = ref(false)
+const logsLoading = ref(false)
 const showEditModal = ref(false)
 const newComment = ref('')
+
+const logsData = ref({
+  items: [],
+  totalCount: 0,
+  page: 1,
+  pageSize: 20,
+  totalPages: 0,
+  hasPreviousPage: false,
+  hasNextPage: false
+})
 
 const editForm = ref({
   id: null,
@@ -130,6 +177,15 @@ const editForm = ref({
   status: 'Todo',
   priority: 'Medium',
   dueDate: ''
+})
+
+const taskWithComputed = computed(() => {
+  if (!task.value) return null
+  return {
+    ...task.value,
+    assignedToName: task.value.assignedTo?.username || '未指派',
+    createdByName: task.value.createdBy?.username || '未知'
+  }
 })
 
 const loadTask = async () => {
@@ -155,11 +211,38 @@ const loadComments = async () => {
   commentsLoading.value = true
   try {
     const response = await api.get(`/tasks/${taskId}/comments`)
-    comments.value = response.data
+    comments.value = response.data.map(c => ({
+      ...c,
+      userName: c.user?.username || '未知'
+    }))
   } catch (error) {
     console.error('Failed to load comments:', error)
   } finally {
     commentsLoading.value = false
+  }
+}
+
+const loadLogs = async (page = 1) => {
+  logsLoading.value = true
+  try {
+    const data = await logApi.getTaskLogs(taskId, page, 10)
+    logsData.value = data
+  } catch (error) {
+    console.error('Failed to load logs:', error)
+  } finally {
+    logsLoading.value = false
+  }
+}
+
+const loadPreviousLogs = () => {
+  if (logsData.value.hasPreviousPage) {
+    loadLogs(logsData.value.page - 1)
+  }
+}
+
+const loadNextLogs = () => {
+  if (logsData.value.hasNextPage) {
+    loadLogs(logsData.value.page + 1)
   }
 }
 
@@ -169,6 +252,7 @@ const updateTask = async () => {
     task.value = { ...task.value, ...editForm.value }
     showEditModal.value = false
     alert('任务更新成功')
+    loadLogs(1)
   } catch (error) {
     console.error('Failed to update task:', error)
     alert('任务更新失败')
@@ -181,6 +265,7 @@ const addComment = async () => {
     await api.post(`/tasks/${taskId}/comments`, { content: newComment.value })
     newComment.value = ''
     loadComments()
+    loadLogs(1)
   } catch (error) {
     console.error('Failed to add comment:', error)
     alert('评论添加失败')
@@ -213,6 +298,102 @@ const getPriorityText = (priority) => {
   return priorityMap[priority] || priority
 }
 
+const getActionText = (action) => {
+  const actionMap = {
+    'Create': '创建',
+    'Update': '更新',
+    'Delete': '删除',
+    'Assign': '指派',
+    'Unassign': '取消指派',
+    'Comment': '评论',
+    'StatusChange': '状态变更'
+  }
+  return actionMap[action] || action
+}
+
+const getActionDotClass = (action) => {
+  const classMap = {
+    'Create': 'create',
+    'Update': 'update',
+    'Delete': 'delete',
+    'Assign': 'assign',
+    'Unassign': 'unassign',
+    'Comment': 'comment',
+    'StatusChange': 'status'
+  }
+  return classMap[action] || 'default'
+}
+
+const getFieldDisplayName = (field) => {
+  const fieldMap = {
+    'Title': '标题',
+    'Description': '描述',
+    'Status': '状态',
+    'Priority': '优先级',
+    'DueDate': '截止日期',
+    'AssignedToId': '指派人',
+    'Comment': '评论内容'
+  }
+  return fieldMap[field] || field
+}
+
+const formatValue = (value) => {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'object') return JSON.stringify(value)
+  if (typeof value === 'string' && value.length > 50) {
+    return value.substring(0, 50) + '...'
+  }
+  return String(value)
+}
+
+const hasChangeData = (log) => {
+  return log.oldValues || log.newValues
+}
+
+const parseChanges = (log) => {
+  const changes = []
+  let oldValues = {}
+  let newValues = {}
+  let changedFields = []
+
+  try {
+    if (log.oldValues) {
+      oldValues = JSON.parse(log.oldValues)
+    }
+    if (log.newValues) {
+      newValues = JSON.parse(log.newValues)
+    }
+    if (log.changedFields) {
+      changedFields = JSON.parse(log.changedFields)
+    }
+  } catch (e) {
+    console.error('Failed to parse log values:', e)
+  }
+
+  if (changedFields.length > 0) {
+    changedFields.forEach(field => {
+      changes.push({
+        field,
+        oldValue: oldValues[field],
+        newValue: newValues[field]
+      })
+    })
+  } else {
+    const allKeys = new Set([...Object.keys(oldValues), ...Object.keys(newValues)])
+    allKeys.forEach(field => {
+      if (oldValues[field] !== newValues[field]) {
+        changes.push({
+          field,
+          oldValue: oldValues[field],
+          newValue: newValues[field]
+        })
+      }
+    })
+  }
+
+  return changes
+}
+
 const formatDate = (date) => {
   if (!date) return ''
   return new Date(date).toLocaleDateString()
@@ -226,6 +407,7 @@ const formatDateTime = (date) => {
 onMounted(() => {
   loadTask()
   loadComments()
+  loadLogs(1)
 })
 </script>
 
@@ -353,14 +535,17 @@ onMounted(() => {
   font-weight: 500;
 }
 
-.comments-section {
+.comments-section,
+.activity-section {
   background: white;
   border: 1px solid #e5e7eb;
   border-radius: 0.5rem;
   padding: 1.5rem;
+  margin-bottom: 2rem;
 }
 
-.comments-section h2 {
+.comments-section h2,
+.activity-section h2 {
   margin: 0 0 1.5rem 0;
   color: #1f2937;
   font-size: 1.25rem;
@@ -415,6 +600,187 @@ onMounted(() => {
 .comment-content {
   color: #4b5563;
   line-height: 1.5;
+}
+
+.timeline {
+  position: relative;
+  padding-left: 1.5rem;
+}
+
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 0.375rem;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #e5e7eb;
+}
+
+.timeline-item {
+  position: relative;
+  margin-bottom: 1.5rem;
+}
+
+.timeline-dot {
+  position: absolute;
+  left: -1.5rem;
+  top: 0.25rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: #9ca3af;
+  border: 2px solid white;
+  box-shadow: 0 0 0 1px #e5e7eb;
+}
+
+.timeline-dot.create {
+  background: #16a34a;
+}
+
+.timeline-dot.update {
+  background: #2563eb;
+}
+
+.timeline-dot.delete {
+  background: #dc2626;
+}
+
+.timeline-dot.assign,
+.timeline-dot.unassign {
+  background: #9333ea;
+}
+
+.timeline-dot.comment {
+  background: #f59e0b;
+}
+
+.timeline-dot.status {
+  background: #0891b2;
+}
+
+.timeline-content {
+  background: #f9fafb;
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+
+.timeline-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.action-badge {
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.action-badge.Create {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.action-badge.Update {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.action-badge.Delete {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.action-badge.Assign,
+.action-badge.Unassign {
+  background: #f3e8ff;
+  color: #7c3aed;
+}
+
+.action-badge.Comment {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.action-badge.StatusChange {
+  background: #cffafe;
+  color: #0e7490;
+}
+
+.timeline-user {
+  font-weight: 500;
+  color: #1f2937;
+  font-size: 0.875rem;
+}
+
+.timeline-time {
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.timeline-details {
+  color: #4b5563;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.timeline-changes {
+  background: white;
+  border-radius: 0.375rem;
+  padding: 0.75rem;
+  border: 1px solid #e5e7eb;
+}
+
+.change-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  font-size: 0.875rem;
+}
+
+.change-field {
+  font-weight: 500;
+  color: #374151;
+  min-width: 60px;
+}
+
+.change-old {
+  color: #991b1b;
+  text-decoration: line-through;
+}
+
+.change-arrow {
+  color: #9ca3af;
+}
+
+.change-new {
+  color: #166534;
+  font-weight: 500;
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+.pagination-btn {
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.pagination-info {
+  color: #6b7280;
+  font-size: 0.875rem;
 }
 
 .modal-overlay {
@@ -510,6 +876,11 @@ onMounted(() => {
 
 .btn:hover {
   background: #f3f4f6;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-primary {
