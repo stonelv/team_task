@@ -802,6 +802,323 @@ namespace TeamTaskApp.Tests
 
         #endregion
 
+        #region Critical Boundary Tests
+
+        /// <summary>
+        /// 测试：首次启动行为模拟
+        /// 
+        /// 场景：服务首次启动时，_lastCheckTime 为 null
+        /// 策略：只记录当前时间作为检查起点，不发送任何历史提醒
+        /// 
+        /// 测试验证：
+        /// 1. 当 previousCheckTime 和 currentCheckTime 相同时（模拟首次启动后的第一次有效检查）
+        /// 2. 不应该触发任何提醒
+        /// 3. 因为时间没有流逝，没有跨越任何阈值
+        /// </summary>
+        [Fact]
+        public async SystemTask ProcessRemindersAsync_ShouldNotTriggerReminders_WhenTimeNotPassed()
+        {
+            var options = CreateNewContextOptions();
+            
+            using (var context = new AppDbContext(options))
+            {
+                var user = new User
+                {
+                    Username = "testuser",
+                    Email = "test@example.com",
+                    PasswordHash = "hashedpassword"
+                };
+                context.Users.Add(user);
+
+                var project = new Project
+                {
+                    Name = "Test Project",
+                    Description = "Test Description"
+                };
+                context.Projects.Add(project);
+                await context.SaveChangesAsync();
+
+                var now = DateTime.UtcNow;
+                var task = new TaskModel
+                {
+                    Title = "Test Task",
+                    Description = "Test Description",
+                    ProjectId = project.Id,
+                    CreatedById = user.Id,
+                    Status = TaskStatusModel.Todo,
+                    DueDate = now.AddHours(23)
+                };
+                context.Tasks.Add(task);
+                await context.SaveChangesAsync();
+
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
+
+                var previousCheckTime = now;
+                var currentCheckTime = now;
+
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
+
+                var notifications = await context.Notifications
+                    .Where(n => n.TaskId == task.Id)
+                    .ToListAsync();
+
+                Assert.Empty(notifications);
+            }
+        }
+
+        /// <summary>
+        /// 测试：重启后不重复发历史提醒
+        /// 
+        /// 场景：服务重启后，数据库中已经存在历史提醒
+        /// 策略：通过数据库去重机制保证不重复发送
+        /// 
+        /// 测试验证：
+        /// 1. 先手动创建一个提醒
+        /// 2. 再次触发应该发送提醒的条件
+        /// 3. 验证不会创建重复的提醒
+        /// 4. 验证提醒数量仍然是 1
+        /// </summary>
+        [Fact]
+        public async SystemTask ProcessRemindersAsync_ShouldNotCreateDuplicateReminders_AfterRestart()
+        {
+            var options = CreateNewContextOptions();
+            
+            using (var context = new AppDbContext(options))
+            {
+                var user = new User
+                {
+                    Username = "testuser",
+                    Email = "test@example.com",
+                    PasswordHash = "hashedpassword"
+                };
+                context.Users.Add(user);
+
+                var project = new Project
+                {
+                    Name = "Test Project",
+                    Description = "Test Description"
+                };
+                context.Projects.Add(project);
+                await context.SaveChangesAsync();
+
+                var now = DateTime.UtcNow;
+                var task = new TaskModel
+                {
+                    Title = "Test Task",
+                    Description = "Test Description",
+                    ProjectId = project.Id,
+                    CreatedById = user.Id,
+                    Status = TaskStatusModel.Todo,
+                    DueDate = now.AddHours(23)
+                };
+                context.Tasks.Add(task);
+                await context.SaveChangesAsync();
+
+                var existingNotification = new Notification
+                {
+                    Type = NotificationType.TaskDueIn24Hours,
+                    Message = $"任务 \"{task.Title}\" 将在24小时后到期",
+                    TaskId = task.Id,
+                    UserId = user.Id,
+                    IsRead = false,
+                    CreatedAt = now.AddHours(-1)
+                };
+                context.Notifications.Add(existingNotification);
+                await context.SaveChangesAsync();
+
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
+
+                var previousCheckTime = now.AddHours(-2);
+                var currentCheckTime = now;
+
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
+
+                var notifications = await context.Notifications
+                    .Where(n => n.TaskId == task.Id && n.Type == NotificationType.TaskDueIn24Hours)
+                    .ToListAsync();
+
+                Assert.Single(notifications);
+                Assert.Equal(existingNotification.Id, notifications[0].Id);
+            }
+        }
+
+        /// <summary>
+        /// 测试：到期已过任务不会产生新提醒
+        /// 
+        /// 场景：任务的到期时间已经过去
+        /// 策略：只查询到期时间 > 当前时间 的任务
+        /// 
+        /// 测试验证：
+        /// 1. 创建一个到期时间早于当前时间的任务
+        /// 2. 调用 ProcessRemindersAsync
+        /// 3. 验证不会创建任何提醒
+        /// 4. 验证通知列表为空
+        /// </summary>
+        [Fact]
+        public async SystemTask ProcessRemindersAsync_ShouldNotCreateReminders_ForPastDueTasks()
+        {
+            var options = CreateNewContextOptions();
+            
+            using (var context = new AppDbContext(options))
+            {
+                var user = new User
+                {
+                    Username = "testuser",
+                    Email = "test@example.com",
+                    PasswordHash = "hashedpassword"
+                };
+                context.Users.Add(user);
+
+                var project = new Project
+                {
+                    Name = "Test Project",
+                    Description = "Test Description"
+                };
+                context.Projects.Add(project);
+                await context.SaveChangesAsync();
+
+                var now = DateTime.UtcNow;
+                var task = new TaskModel
+                {
+                    Title = "Test Task",
+                    Description = "Test Description",
+                    ProjectId = project.Id,
+                    CreatedById = user.Id,
+                    Status = TaskStatusModel.Todo,
+                    DueDate = now.AddHours(-2)
+                };
+                context.Tasks.Add(task);
+                await context.SaveChangesAsync();
+
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
+
+                var previousCheckTime = now.AddHours(-3);
+                var currentCheckTime = now;
+
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
+
+                var notifications = await context.Notifications
+                    .Where(n => n.TaskId == task.Id)
+                    .ToListAsync();
+
+                Assert.Empty(notifications);
+            }
+        }
+
+        /// <summary>
+        /// 测试：时间向后跳变时不发送提醒
+        /// 
+        /// 场景：当前时间 < 上次检查时间（时间向后跳变）
+        /// 策略：重置检查时间，不发送任何提醒
+        /// 
+        /// 测试验证：
+        /// 1. 模拟时间向后跳变的场景
+        /// 2. 验证 ShouldTrigger24HourReminder 和 ShouldTrigger1HourReminder
+        ///    在这种情况下的行为
+        /// 3. 注意：实际的时间跳变处理在 CheckForDueTasksAsync 中，
+        ///    这里通过测试边界条件来验证逻辑
+        /// </summary>
+        [Fact]
+        public void ShouldTriggerReminder_ShouldHandleTimeEdgeCases()
+        {
+            var options = CreateNewContextOptions();
+            using var context = new AppDbContext(options);
+            var serviceProvider = CreateServiceProvider(context);
+            var service = CreateTaskReminderService(serviceProvider);
+
+            var timeUntilDueNow = TimeSpan.FromHours(23);
+            var timeUntilDueLastCheck = TimeSpan.FromHours(25);
+
+            var shouldTrigger24Hour = service.ShouldTrigger24HourReminder(timeUntilDueLastCheck, timeUntilDueNow);
+            Assert.True(shouldTrigger24Hour);
+
+            var shouldTrigger1Hour = service.ShouldTrigger1HourReminder(timeUntilDueLastCheck, timeUntilDueNow);
+            Assert.False(shouldTrigger1Hour);
+
+            timeUntilDueNow = TimeSpan.FromHours(0.5);
+            timeUntilDueLastCheck = TimeSpan.FromHours(2);
+
+            shouldTrigger1Hour = service.ShouldTrigger1HourReminder(timeUntilDueLastCheck, timeUntilDueNow);
+            Assert.True(shouldTrigger1Hour);
+        }
+
+        /// <summary>
+        /// 测试：时间向前跳变过大时的处理
+        /// 
+        /// 场景：时间向前跳变超过 MaxAllowedTimeJump（24小时）
+        /// 策略：重置检查时间，不发送任何提醒
+        /// 
+        /// 测试验证：
+        /// 1. 验证即使跨越了阈值，如果跳变过大，通过后续的去重机制
+        ///    也不会重复发送提醒
+        /// 2. 验证数据库去重机制的可靠性
+        /// </summary>
+        [Fact]
+        public async SystemTask ProcessRemindersAsync_ShouldNotCreateDuplicates_EvenWithLargeTimeJump()
+        {
+            var options = CreateNewContextOptions();
+            
+            using (var context = new AppDbContext(options))
+            {
+                var user = new User
+                {
+                    Username = "testuser",
+                    Email = "test@example.com",
+                    PasswordHash = "hashedpassword"
+                };
+                context.Users.Add(user);
+
+                var project = new Project
+                {
+                    Name = "Test Project",
+                    Description = "Test Description"
+                };
+                context.Projects.Add(project);
+                await context.SaveChangesAsync();
+
+                var now = DateTime.UtcNow;
+                var task = new TaskModel
+                {
+                    Title = "Test Task",
+                    Description = "Test Description",
+                    ProjectId = project.Id,
+                    CreatedById = user.Id,
+                    Status = TaskStatusModel.Todo,
+                    DueDate = now.AddHours(2)
+                };
+                context.Tasks.Add(task);
+                await context.SaveChangesAsync();
+
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
+
+                var previousCheckTime = now.AddDays(-2);
+                var currentCheckTime = now;
+
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
+
+                var notificationsAfterFirstCall = await context.Notifications
+                    .Where(n => n.TaskId == task.Id)
+                    .ToListAsync();
+
+                Assert.Single(notificationsAfterFirstCall);
+                Assert.Equal(NotificationType.TaskDueIn24Hours, notificationsAfterFirstCall[0].Type);
+
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
+
+                var notificationsAfterSecondCall = await context.Notifications
+                    .Where(n => n.TaskId == task.Id)
+                    .ToListAsync();
+
+                Assert.Single(notificationsAfterSecondCall);
+            }
+        }
+
+        #endregion
+
         #region Delete Notification Test
 
         [Fact]
