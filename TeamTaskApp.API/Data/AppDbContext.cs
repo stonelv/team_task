@@ -16,6 +16,9 @@ namespace TeamTaskApp.API.Data
         public DbSet<TaskModel> Tasks { get; set; }
         public DbSet<Comment> Comments { get; set; }
         public DbSet<LogEntry> LogEntries { get; set; }
+        public DbSet<TaskTemplate> TaskTemplates { get; set; }
+        public DbSet<TaskTemplateTag> TaskTemplateTags { get; set; }
+        public DbSet<TaskTemplateSubTask> TaskTemplateSubTasks { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -79,6 +82,24 @@ namespace TeamTaskApp.API.Data
                 .HasOne(le => le.User)
                 .WithMany(u => u.LogEntries)
                 .HasForeignKey(le => le.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<TaskTemplate>()
+                .HasOne(tt => tt.CreatedBy)
+                .WithMany()
+                .HasForeignKey(tt => tt.CreatedById)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<TaskTemplateTag>()
+                .HasOne(ttt => ttt.TaskTemplate)
+                .WithMany(tt => tt.Tags)
+                .HasForeignKey(ttt => ttt.TaskTemplateId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<TaskTemplateSubTask>()
+                .HasOne(tts => tts.TaskTemplate)
+                .WithMany(tt => tt.SubTasks)
+                .HasForeignKey(tts => tts.TaskTemplateId)
                 .OnDelete(DeleteBehavior.Cascade);
         }
     }

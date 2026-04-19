@@ -1,6 +1,92 @@
 @TeamTaskApp.API_HostAddress = http://localhost:5012
+@AuthToken = your_jwt_token_here
 
-GET {{TeamTaskApp.API_HostAddress}}/weatherforecast/
+### 任务模板 API 测试用例
+
+### 1. 获取模板列表（带搜索）
+GET {{TeamTaskApp.API_HostAddress}}/api/tasktemplates?search=
+Authorization: Bearer {{AuthToken}}
 Accept: application/json
+
+###
+
+### 2. 获取单个模板详情
+GET {{TeamTaskApp.API_HostAddress}}/api/tasktemplates/1
+Authorization: Bearer {{AuthToken}}
+Accept: application/json
+
+###
+
+### 3. 创建任务模板
+POST {{TeamTaskApp.API_HostAddress}}/api/tasktemplates
+Authorization: Bearer {{AuthToken}}
+Content-Type: application/json
+
+{
+  "title": "每周周报模板",
+  "description": "用于创建每周工作汇报的任务模板",
+  "priority": "Medium",
+  "tags": ["周报", "定期", "重要"],
+  "subTasks": [
+    {
+      "title": "收集本周工作成果",
+      "order": 1
+    },
+    {
+      "title": "整理遇到的问题",
+      "order": 2
+    },
+    {
+      "title": "规划下周工作",
+      "order": 3
+    }
+  ]
+}
+
+###
+
+### 4. 更新任务模板
+PUT {{TeamTaskApp.API_HostAddress}}/api/tasktemplates/1
+Authorization: Bearer {{AuthToken}}
+Content-Type: application/json
+
+{
+  "title": "每周周报模板（更新）",
+  "description": "用于创建每周工作汇报的任务模板",
+  "priority": "High",
+  "tags": ["周报", "定期"],
+  "subTasks": [
+    {
+      "title": "收集本周工作成果",
+      "order": 1
+    },
+    {
+      "title": "整理遇到的问题",
+      "order": 2
+    }
+  ]
+}
+
+###
+
+### 5. 删除任务模板
+DELETE {{TeamTaskApp.API_HostAddress}}/api/tasktemplates/1
+Authorization: Bearer {{AuthToken}}
+
+###
+
+### 6. 套用模板创建任务
+POST {{TeamTaskApp.API_HostAddress}}/api/tasktemplates/1/apply
+Authorization: Bearer {{AuthToken}}
+Content-Type: application/json
+
+{
+  "projectId": 1,
+  "title": "2024年第15周周报",
+  "description": "这是第15周的工作汇报",
+  "priority": "High",
+  "assignedToId": null,
+  "dueDate": "2024-04-19T00:00:00Z"
+}
 
 ###

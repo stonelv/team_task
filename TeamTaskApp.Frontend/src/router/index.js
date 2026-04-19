@@ -47,6 +47,12 @@ const routes = [
     name: 'Logs',
     component: () => import('../views/Logs.vue'),
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/templates',
+    name: 'TaskTemplates',
+    component: () => import('../views/TaskTemplates.vue'),
+    meta: { requiresAuth: true }
   }
 ]
 

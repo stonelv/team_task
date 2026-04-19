@@ -136,6 +136,14 @@ Team_Task_2/
 - `GET /api/tasks/{id}/comments` - 获取任务评论
 - `POST /api/tasks/{id}/comments` - 添加任务评论
 
+### 任务模板
+- `GET /api/tasktemplates` - 获取模板列表（支持 search 参数搜索）
+- `GET /api/tasktemplates/{id}` - 获取模板详情
+- `POST /api/tasktemplates` - 创建模板
+- `PUT /api/tasktemplates/{id}` - 更新模板
+- `DELETE /api/tasktemplates/{id}` - 删除模板
+- `POST /api/tasktemplates/{id}/apply` - 套用模板创建任务
+
 ### 日志
 - `GET /api/logs` - 获取操作日志
 
