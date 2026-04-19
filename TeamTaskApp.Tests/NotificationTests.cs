@@ -1,9 +1,13 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using TeamTaskApp.API.Data;
 using TeamTaskApp.API.Models;
+using TeamTaskApp.API.Services;
 using Xunit;
 using TaskModel = TeamTaskApp.API.Models.Task;
 using TaskStatusModel = TeamTaskApp.API.Models.TaskStatus;
+using SystemTask = System.Threading.Tasks.Task;
 
 namespace TeamTaskApp.Tests
 {
@@ -16,8 +20,27 @@ namespace TeamTaskApp.Tests
                 .Options;
         }
 
+        private TaskReminderService CreateTaskReminderService(IServiceProvider serviceProvider)
+        {
+            var loggerFactory = LoggerFactory.Create(builder =>
+            {
+                builder.AddConsole();
+            });
+            var logger = loggerFactory.CreateLogger<TaskReminderService>();
+            return new TaskReminderService(serviceProvider, logger);
+        }
+
+        private IServiceProvider CreateServiceProvider(AppDbContext context)
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(context);
+            return services.BuildServiceProvider();
+        }
+
+        #region Notification Basic Tests
+
         [Fact]
-        public async Task CreateNotification_ShouldSaveToDatabase()
+        public async SystemTask CreateNotification_ShouldSaveToDatabase()
         {
             var options = CreateNewContextOptions();
             
@@ -76,7 +99,7 @@ namespace TeamTaskApp.Tests
         }
 
         [Fact]
-        public async Task MarkNotificationAsRead_ShouldUpdateIsRead()
+        public async SystemTask MarkNotificationAsRead_ShouldUpdateIsRead()
         {
             var options = CreateNewContextOptions();
             
@@ -133,7 +156,7 @@ namespace TeamTaskApp.Tests
         }
 
         [Fact]
-        public async Task MarkAllNotificationsAsRead_ShouldUpdateAllUnread()
+        public async SystemTask MarkAllNotificationsAsRead_ShouldUpdateAllUnread()
         {
             var options = CreateNewContextOptions();
             
@@ -217,7 +240,7 @@ namespace TeamTaskApp.Tests
         }
 
         [Fact]
-        public async Task GetUnreadCount_ShouldReturnCorrectCount()
+        public async SystemTask GetUnreadCount_ShouldReturnCorrectCount()
         {
             var options = CreateNewContextOptions();
             
@@ -290,8 +313,108 @@ namespace TeamTaskApp.Tests
             }
         }
 
+        #endregion
+
+        #region TaskReminderService Behavior Tests
+
         [Fact]
-        public async Task TaskReminder_ShouldCreate24HourNotification()
+        public void ShouldTrigger24HourReminder_WhenCrossing24HourThreshold()
+        {
+            var options = CreateNewContextOptions();
+            using var context = new AppDbContext(options);
+            var serviceProvider = CreateServiceProvider(context);
+            var service = CreateTaskReminderService(serviceProvider);
+
+            var lastCheckTimeUntilDue = TimeSpan.FromHours(25);
+            var currentTimeUntilDue = TimeSpan.FromHours(23);
+
+            var shouldTrigger = service.ShouldTrigger24HourReminder(lastCheckTimeUntilDue, currentTimeUntilDue);
+
+            Assert.True(shouldTrigger);
+        }
+
+        [Fact]
+        public void ShouldNotTrigger24HourReminder_WhenAlreadyBelow24Hours()
+        {
+            var options = CreateNewContextOptions();
+            using var context = new AppDbContext(options);
+            var serviceProvider = CreateServiceProvider(context);
+            var service = CreateTaskReminderService(serviceProvider);
+
+            var lastCheckTimeUntilDue = TimeSpan.FromHours(23);
+            var currentTimeUntilDue = TimeSpan.FromHours(22);
+
+            var shouldTrigger = service.ShouldTrigger24HourReminder(lastCheckTimeUntilDue, currentTimeUntilDue);
+
+            Assert.False(shouldTrigger);
+        }
+
+        [Fact]
+        public void ShouldNotTrigger24HourReminder_WhenStillAbove24Hours()
+        {
+            var options = CreateNewContextOptions();
+            using var context = new AppDbContext(options);
+            var serviceProvider = CreateServiceProvider(context);
+            var service = CreateTaskReminderService(serviceProvider);
+
+            var lastCheckTimeUntilDue = TimeSpan.FromHours(26);
+            var currentTimeUntilDue = TimeSpan.FromHours(25);
+
+            var shouldTrigger = service.ShouldTrigger24HourReminder(lastCheckTimeUntilDue, currentTimeUntilDue);
+
+            Assert.False(shouldTrigger);
+        }
+
+        [Fact]
+        public void ShouldTrigger1HourReminder_WhenCrossing1HourThreshold()
+        {
+            var options = CreateNewContextOptions();
+            using var context = new AppDbContext(options);
+            var serviceProvider = CreateServiceProvider(context);
+            var service = CreateTaskReminderService(serviceProvider);
+
+            var lastCheckTimeUntilDue = TimeSpan.FromHours(2);
+            var currentTimeUntilDue = TimeSpan.FromHours(0.5);
+
+            var shouldTrigger = service.ShouldTrigger1HourReminder(lastCheckTimeUntilDue, currentTimeUntilDue);
+
+            Assert.True(shouldTrigger);
+        }
+
+        [Fact]
+        public void ShouldNotTrigger1HourReminder_WhenAlreadyBelow1Hour()
+        {
+            var options = CreateNewContextOptions();
+            using var context = new AppDbContext(options);
+            var serviceProvider = CreateServiceProvider(context);
+            var service = CreateTaskReminderService(serviceProvider);
+
+            var lastCheckTimeUntilDue = TimeSpan.FromHours(0.8);
+            var currentTimeUntilDue = TimeSpan.FromHours(0.5);
+
+            var shouldTrigger = service.ShouldTrigger1HourReminder(lastCheckTimeUntilDue, currentTimeUntilDue);
+
+            Assert.False(shouldTrigger);
+        }
+
+        [Fact]
+        public void ShouldNotTrigger1HourReminder_WhenStillAbove1Hour()
+        {
+            var options = CreateNewContextOptions();
+            using var context = new AppDbContext(options);
+            var serviceProvider = CreateServiceProvider(context);
+            var service = CreateTaskReminderService(serviceProvider);
+
+            var lastCheckTimeUntilDue = TimeSpan.FromHours(3);
+            var currentTimeUntilDue = TimeSpan.FromHours(2);
+
+            var shouldTrigger = service.ShouldTrigger1HourReminder(lastCheckTimeUntilDue, currentTimeUntilDue);
+
+            Assert.False(shouldTrigger);
+        }
+
+        [Fact]
+        public async SystemTask ProcessRemindersAsync_ShouldCreate24HourNotification_WhenCrossingThreshold()
         {
             var options = CreateNewContextOptions();
             
@@ -304,7 +427,6 @@ namespace TeamTaskApp.Tests
                     PasswordHash = "hashedpassword"
                 };
                 context.Users.Add(user);
-                await context.SaveChangesAsync();
 
                 var project = new Project
                 {
@@ -314,6 +436,7 @@ namespace TeamTaskApp.Tests
                 context.Projects.Add(project);
                 await context.SaveChangesAsync();
 
+                var now = DateTime.UtcNow;
                 var task = new TaskModel
                 {
                     Title = "Test Task",
@@ -321,45 +444,31 @@ namespace TeamTaskApp.Tests
                     ProjectId = project.Id,
                     CreatedById = user.Id,
                     Status = TaskStatusModel.Todo,
-                    DueDate = DateTime.UtcNow.AddHours(24)
+                    DueDate = now.AddHours(23)
                 };
                 context.Tasks.Add(task);
                 await context.SaveChangesAsync();
 
-                var existingNotification = await context.Notifications
-                    .FirstOrDefaultAsync(n => n.TaskId == task.Id &&
-                                               n.Type == NotificationType.TaskDueIn24Hours &&
-                                               n.UserId == user.Id);
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
 
-                if (existingNotification == null)
-                {
-                    var notification = new Notification
-                    {
-                        Type = NotificationType.TaskDueIn24Hours,
-                        Message = $"任务 \"{task.Title}\" 将在24小时后到期",
-                        TaskId = task.Id,
-                        UserId = user.Id,
-                        IsRead = false,
-                        CreatedAt = DateTime.UtcNow
-                    };
+                var previousCheckTime = now.AddHours(-2);
+                var currentCheckTime = now;
 
-                    context.Notifications.Add(notification);
-                    await context.SaveChangesAsync();
-                }
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
 
-                var savedNotification = await context.Notifications
-                    .FirstOrDefaultAsync(n => n.TaskId == task.Id &&
-                                               n.Type == NotificationType.TaskDueIn24Hours);
+                var notifications = await context.Notifications
+                    .Where(n => n.TaskId == task.Id && n.Type == NotificationType.TaskDueIn24Hours)
+                    .ToListAsync();
 
-                Assert.NotNull(savedNotification);
-                Assert.Equal(NotificationType.TaskDueIn24Hours, savedNotification.Type);
-                Assert.Equal(task.Id, savedNotification.TaskId);
-                Assert.Equal(user.Id, savedNotification.UserId);
+                Assert.Single(notifications);
+                Assert.Equal(NotificationType.TaskDueIn24Hours, notifications[0].Type);
+                Assert.Equal(user.Id, notifications[0].UserId);
             }
         }
 
         [Fact]
-        public async Task TaskReminder_ShouldCreate1HourNotification()
+        public async SystemTask ProcessRemindersAsync_ShouldCreate1HourNotification_WhenCrossingThreshold()
         {
             var options = CreateNewContextOptions();
             
@@ -372,7 +481,6 @@ namespace TeamTaskApp.Tests
                     PasswordHash = "hashedpassword"
                 };
                 context.Users.Add(user);
-                await context.SaveChangesAsync();
 
                 var project = new Project
                 {
@@ -382,6 +490,7 @@ namespace TeamTaskApp.Tests
                 context.Projects.Add(project);
                 await context.SaveChangesAsync();
 
+                var now = DateTime.UtcNow;
                 var task = new TaskModel
                 {
                     Title = "Test Task",
@@ -389,45 +498,31 @@ namespace TeamTaskApp.Tests
                     ProjectId = project.Id,
                     CreatedById = user.Id,
                     Status = TaskStatusModel.Todo,
-                    DueDate = DateTime.UtcNow.AddHours(1)
+                    DueDate = now.AddMinutes(30)
                 };
                 context.Tasks.Add(task);
                 await context.SaveChangesAsync();
 
-                var existingNotification = await context.Notifications
-                    .FirstOrDefaultAsync(n => n.TaskId == task.Id &&
-                                               n.Type == NotificationType.TaskDueIn1Hour &&
-                                               n.UserId == user.Id);
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
 
-                if (existingNotification == null)
-                {
-                    var notification = new Notification
-                    {
-                        Type = NotificationType.TaskDueIn1Hour,
-                        Message = $"任务 \"{task.Title}\" 将在1小时后到期",
-                        TaskId = task.Id,
-                        UserId = user.Id,
-                        IsRead = false,
-                        CreatedAt = DateTime.UtcNow
-                    };
+                var previousCheckTime = now.AddHours(-2);
+                var currentCheckTime = now;
 
-                    context.Notifications.Add(notification);
-                    await context.SaveChangesAsync();
-                }
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
 
-                var savedNotification = await context.Notifications
-                    .FirstOrDefaultAsync(n => n.TaskId == task.Id &&
-                                               n.Type == NotificationType.TaskDueIn1Hour);
+                var notifications = await context.Notifications
+                    .Where(n => n.TaskId == task.Id && n.Type == NotificationType.TaskDueIn1Hour)
+                    .ToListAsync();
 
-                Assert.NotNull(savedNotification);
-                Assert.Equal(NotificationType.TaskDueIn1Hour, savedNotification.Type);
-                Assert.Equal(task.Id, savedNotification.TaskId);
-                Assert.Equal(user.Id, savedNotification.UserId);
+                Assert.Single(notifications);
+                Assert.Equal(NotificationType.TaskDueIn1Hour, notifications[0].Type);
+                Assert.Equal(user.Id, notifications[0].UserId);
             }
         }
 
         [Fact]
-        public async Task TaskReminder_ShouldNotCreateDuplicateNotifications()
+        public async SystemTask ProcessRemindersAsync_ShouldNotCreateDuplicateNotifications_OnRepeatScan()
         {
             var options = CreateNewContextOptions();
             
@@ -440,7 +535,6 @@ namespace TeamTaskApp.Tests
                     PasswordHash = "hashedpassword"
                 };
                 context.Users.Add(user);
-                await context.SaveChangesAsync();
 
                 var project = new Project
                 {
@@ -450,6 +544,7 @@ namespace TeamTaskApp.Tests
                 context.Projects.Add(project);
                 await context.SaveChangesAsync();
 
+                var now = DateTime.UtcNow;
                 var task = new TaskModel
                 {
                     Title = "Test Task",
@@ -457,45 +552,33 @@ namespace TeamTaskApp.Tests
                     ProjectId = project.Id,
                     CreatedById = user.Id,
                     Status = TaskStatusModel.Todo,
-                    DueDate = DateTime.UtcNow.AddHours(24)
+                    DueDate = now.AddHours(23)
                 };
                 context.Tasks.Add(task);
                 await context.SaveChangesAsync();
 
-                for (int i = 0; i < 3; i++)
-                {
-                    var existingNotification = await context.Notifications
-                        .FirstOrDefaultAsync(n => n.TaskId == task.Id &&
-                                                   n.Type == NotificationType.TaskDueIn24Hours &&
-                                                   n.UserId == user.Id);
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
 
-                    if (existingNotification == null)
-                    {
-                        var notification = new Notification
-                        {
-                            Type = NotificationType.TaskDueIn24Hours,
-                            Message = $"任务 \"{task.Title}\" 将在24小时后到期",
-                            TaskId = task.Id,
-                            UserId = user.Id,
-                            IsRead = false,
-                            CreatedAt = DateTime.UtcNow
-                        };
+                var previousCheckTime = now.AddHours(-2);
+                var currentCheckTime = now;
 
-                        context.Notifications.Add(notification);
-                        await context.SaveChangesAsync();
-                    }
-                }
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
 
-                var notificationCount = await context.Notifications
-                    .CountAsync(n => n.TaskId == task.Id &&
-                                     n.Type == NotificationType.TaskDueIn24Hours);
+                var previousCheckTime2 = now;
+                var currentCheckTime2 = now.AddMinutes(5);
+                await service.ProcessRemindersAsync(context, previousCheckTime2, currentCheckTime2);
 
-                Assert.Equal(1, notificationCount);
+                var notifications = await context.Notifications
+                    .Where(n => n.TaskId == task.Id && n.Type == NotificationType.TaskDueIn24Hours)
+                    .ToListAsync();
+
+                Assert.Single(notifications);
             }
         }
 
         [Fact]
-        public async Task CompletedTask_ShouldNotCreateNotifications()
+        public async SystemTask ProcessRemindersAsync_ShouldNotCreateNotification_ForCompletedTask()
         {
             var options = CreateNewContextOptions();
             
@@ -508,7 +591,6 @@ namespace TeamTaskApp.Tests
                     PasswordHash = "hashedpassword"
                 };
                 context.Users.Add(user);
-                await context.SaveChangesAsync();
 
                 var project = new Project
                 {
@@ -518,6 +600,7 @@ namespace TeamTaskApp.Tests
                 context.Projects.Add(project);
                 await context.SaveChangesAsync();
 
+                var now = DateTime.UtcNow;
                 var task = new TaskModel
                 {
                     Title = "Test Task",
@@ -525,23 +608,204 @@ namespace TeamTaskApp.Tests
                     ProjectId = project.Id,
                     CreatedById = user.Id,
                     Status = TaskStatusModel.Completed,
-                    DueDate = DateTime.UtcNow.AddHours(24)
+                    DueDate = now.AddHours(23)
                 };
                 context.Tasks.Add(task);
                 await context.SaveChangesAsync();
 
-                var tasksToRemind = await context.Tasks
-                    .Where(t => t.DueDate.HasValue &&
-                                t.Status != TaskStatusModel.Completed &&
-                                t.DueDate.Value > DateTime.UtcNow)
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
+
+                var previousCheckTime = now.AddHours(-2);
+                var currentCheckTime = now;
+
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
+
+                var notifications = await context.Notifications
+                    .Where(n => n.TaskId == task.Id)
                     .ToListAsync();
 
-                Assert.DoesNotContain(task, tasksToRemind);
+                Assert.Empty(notifications);
             }
         }
 
         [Fact]
-        public async Task DeleteNotification_ShouldRemoveFromDatabase()
+        public async SystemTask ProcessRemindersAsync_ShouldCreateNotification_ForAssignedUser()
+        {
+            var options = CreateNewContextOptions();
+            
+            using (var context = new AppDbContext(options))
+            {
+                var creator = new User
+                {
+                    Username = "creator",
+                    Email = "creator@example.com",
+                    PasswordHash = "hashedpassword"
+                };
+                context.Users.Add(creator);
+
+                var assignee = new User
+                {
+                    Username = "assignee",
+                    Email = "assignee@example.com",
+                    PasswordHash = "hashedpassword"
+                };
+                context.Users.Add(assignee);
+
+                var project = new Project
+                {
+                    Name = "Test Project",
+                    Description = "Test Description"
+                };
+                context.Projects.Add(project);
+                await context.SaveChangesAsync();
+
+                var now = DateTime.UtcNow;
+                var task = new TaskModel
+                {
+                    Title = "Test Task",
+                    Description = "Test Description",
+                    ProjectId = project.Id,
+                    CreatedById = creator.Id,
+                    AssignedToId = assignee.Id,
+                    Status = TaskStatusModel.Todo,
+                    DueDate = now.AddHours(23)
+                };
+                context.Tasks.Add(task);
+                await context.SaveChangesAsync();
+
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
+
+                var previousCheckTime = now.AddHours(-2);
+                var currentCheckTime = now;
+
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
+
+                var notifications = await context.Notifications
+                    .Where(n => n.TaskId == task.Id)
+                    .ToListAsync();
+
+                Assert.Single(notifications);
+                Assert.Equal(assignee.Id, notifications[0].UserId);
+            }
+        }
+
+        [Fact]
+        public async SystemTask ProcessRemindersAsync_ShouldCreateNotification_ForCreator_WhenNoAssignee()
+        {
+            var options = CreateNewContextOptions();
+            
+            using (var context = new AppDbContext(options))
+            {
+                var creator = new User
+                {
+                    Username = "creator",
+                    Email = "creator@example.com",
+                    PasswordHash = "hashedpassword"
+                };
+                context.Users.Add(creator);
+
+                var project = new Project
+                {
+                    Name = "Test Project",
+                    Description = "Test Description"
+                };
+                context.Projects.Add(project);
+                await context.SaveChangesAsync();
+
+                var now = DateTime.UtcNow;
+                var task = new TaskModel
+                {
+                    Title = "Test Task",
+                    Description = "Test Description",
+                    ProjectId = project.Id,
+                    CreatedById = creator.Id,
+                    AssignedToId = null,
+                    Status = TaskStatusModel.Todo,
+                    DueDate = now.AddHours(23)
+                };
+                context.Tasks.Add(task);
+                await context.SaveChangesAsync();
+
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
+
+                var previousCheckTime = now.AddHours(-2);
+                var currentCheckTime = now;
+
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
+
+                var notifications = await context.Notifications
+                    .Where(n => n.TaskId == task.Id)
+                    .ToListAsync();
+
+                Assert.Single(notifications);
+                Assert.Equal(creator.Id, notifications[0].UserId);
+            }
+        }
+
+        [Fact]
+        public async SystemTask ProcessRemindersAsync_ShouldCreateBothNotifications_WhenCrossingBothThresholds()
+        {
+            var options = CreateNewContextOptions();
+            
+            using (var context = new AppDbContext(options))
+            {
+                var user = new User
+                {
+                    Username = "testuser",
+                    Email = "test@example.com",
+                    PasswordHash = "hashedpassword"
+                };
+                context.Users.Add(user);
+
+                var project = new Project
+                {
+                    Name = "Test Project",
+                    Description = "Test Description"
+                };
+                context.Projects.Add(project);
+                await context.SaveChangesAsync();
+
+                var now = DateTime.UtcNow;
+                var task = new TaskModel
+                {
+                    Title = "Test Task",
+                    Description = "Test Description",
+                    ProjectId = project.Id,
+                    CreatedById = user.Id,
+                    Status = TaskStatusModel.Todo,
+                    DueDate = now.AddMinutes(30)
+                };
+                context.Tasks.Add(task);
+                await context.SaveChangesAsync();
+
+                var serviceProvider = CreateServiceProvider(context);
+                var service = CreateTaskReminderService(serviceProvider);
+
+                var previousCheckTime = now.AddHours(-26);
+                var currentCheckTime = now;
+
+                await service.ProcessRemindersAsync(context, previousCheckTime, currentCheckTime);
+
+                var notifications = await context.Notifications
+                    .Where(n => n.TaskId == task.Id)
+                    .OrderBy(n => n.Type)
+                    .ToListAsync();
+
+                Assert.Equal(2, notifications.Count);
+                Assert.Equal(NotificationType.TaskDueIn24Hours, notifications[0].Type);
+                Assert.Equal(NotificationType.TaskDueIn1Hour, notifications[1].Type);
+            }
+        }
+
+        #endregion
+
+        #region Delete Notification Test
+
+        [Fact]
+        public async SystemTask DeleteNotification_ShouldRemoveFromDatabase()
         {
             var options = CreateNewContextOptions();
             
@@ -597,5 +861,7 @@ namespace TeamTaskApp.Tests
                 Assert.Null(deletedNotification);
             }
         }
+
+        #endregion
     }
 }
