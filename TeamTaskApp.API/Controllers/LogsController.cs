@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using TeamTaskApp.API.Data;
 using TeamTaskApp.API.DTOs;
+using TeamTaskApp.API.Models;
 
 namespace TeamTaskApp.API.Controllers
 {
@@ -24,14 +25,25 @@ namespace TeamTaskApp.API.Controllers
             return int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         }
 
-        private async Task<bool> CanUserAccessTask(int taskId, int userId)
+        private async Task<List<int>> GetAccessibleProjectIds(int userId)
+        {
+            return await _context.ProjectMembers
+                .Where(pm => pm.UserId == userId)
+                .Select(pm => pm.ProjectId)
+                .ToListAsync();
+        }
+
+        private async Task<List<int>> GetAccessibleTaskIds(int userId)
         {
             return await _context.Tasks
-                .AnyAsync(t => t.Id == taskId && t.Project.Members.Any(m => m.UserId == userId));
+                .Where(t => t.Project.Members.Any(m => m.UserId == userId))
+                .Select(t => t.Id)
+                .ToListAsync();
         }
 
         [HttpGet]
         public async Task<ActionResult<PaginatedResponse<LogEntryResponseDto>>> GetLogs(
+            LogAction? action = null,
             string? entityType = null,
             int? entityId = null,
             int? userId = null,
@@ -43,8 +55,23 @@ namespace TeamTaskApp.API.Controllers
             if (page < 1) page = 1;
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
+            var accessibleProjectIds = await GetAccessibleProjectIds(currentUserId);
+            var accessibleTaskIds = await GetAccessibleTaskIds(currentUserId);
+
             var query = _context.LogEntries
                 .AsQueryable();
+
+            query = query.Where(l =>
+                (l.EntityType == "Task" && accessibleTaskIds.Contains(l.EntityId)) ||
+                (l.EntityType == "Project" && accessibleProjectIds.Contains(l.EntityId)) ||
+                (l.EntityType == "ProjectMember" && _context.ProjectMembers
+                    .Any(pm => pm.Id == l.EntityId && accessibleProjectIds.Contains(pm.ProjectId)))
+            );
+
+            if (action.HasValue)
+            {
+                query = query.Where(l => l.Action == action.Value);
+            }
 
             if (!string.IsNullOrEmpty(entityType))
             {
@@ -59,24 +86,6 @@ namespace TeamTaskApp.API.Controllers
             if (userId.HasValue)
             {
                 query = query.Where(l => l.UserId == userId.Value);
-            }
-
-            if (!string.IsNullOrEmpty(entityType) && entityType == "Task" && entityId.HasValue)
-            {
-                var canAccess = await CanUserAccessTask(entityId.Value, currentUserId);
-                if (!canAccess)
-                {
-                    return Forbid();
-                }
-            }
-            else
-            {
-                var accessibleTaskIds = await _context.Tasks
-                    .Where(t => t.Project.Members.Any(m => m.UserId == currentUserId))
-                    .Select(t => t.Id)
-                    .ToListAsync();
-
-                query = query.Where(l => l.EntityType == "Task" && accessibleTaskIds.Contains(l.EntityId));
             }
 
             var totalCount = await query.CountAsync();
@@ -121,6 +130,7 @@ namespace TeamTaskApp.API.Controllers
         [HttpGet("task/{taskId}")]
         public async Task<ActionResult<PaginatedResponse<LogEntryResponseDto>>> GetTaskLogs(
             int taskId,
+            LogAction? action = null,
             int page = 1,
             int pageSize = 20)
         {
@@ -129,15 +139,29 @@ namespace TeamTaskApp.API.Controllers
             if (page < 1) page = 1;
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
-            var canAccess = await CanUserAccessTask(taskId, currentUserId);
+            var task = await _context.Tasks
+                .Include(t => t.Project)
+                .ThenInclude(p => p.Members)
+                .FirstOrDefaultAsync(t => t.Id == taskId);
+
+            if (task == null)
+            {
+                return NotFound();
+            }
+
+            var canAccess = task.Project.Members.Any(m => m.UserId == currentUserId);
             if (!canAccess)
             {
-                var taskExists = await _context.Tasks.AnyAsync(t => t.Id == taskId);
-                return taskExists ? Forbid() : NotFound();
+                return Forbid();
             }
 
             var query = _context.LogEntries
                 .Where(l => l.EntityType == "Task" && l.EntityId == taskId);
+
+            if (action.HasValue)
+            {
+                query = query.Where(l => l.Action == action.Value);
+            }
 
             var totalCount = await query.CountAsync();
 
