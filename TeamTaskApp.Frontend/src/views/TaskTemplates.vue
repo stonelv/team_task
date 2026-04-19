@@ -196,7 +196,7 @@ const loadTemplates = async () => {
     const params = new URLSearchParams()
     if (searchQuery.value) params.append('search', searchQuery.value)
     
-    const response = await api.get(`/api/tasktemplates?${params.toString()}`)
+    const response = await api.get(`/tasktemplates?${params.toString()}`)
     templates.value = response.data
   } catch (error) {
     console.error('Failed to load templates:', error)
@@ -207,7 +207,7 @@ const loadTemplates = async () => {
 
 const loadProjects = async () => {
   try {
-    const response = await api.get('/api/projects')
+    const response = await api.get('/projects')
     projects.value = response.data
   } catch (error) {
     console.error('Failed to load projects:', error)
@@ -265,10 +265,10 @@ const saveTemplate = async () => {
 
   try {
     if (showEditModal.value) {
-      await api.put(`/api/tasktemplates/${templateForm.value.id}`, data)
+      await api.put(`/tasktemplates/${templateForm.value.id}`, data)
       alert('模板更新成功')
     } else {
-      await api.post('/api/tasktemplates', data)
+      await api.post('/tasktemplates', data)
       alert('模板创建成功')
     }
     closeModal()
@@ -296,7 +296,7 @@ const deleteTemplate = async (template) => {
   if (!confirm(`确定要删除模板 "${template.title}" 吗？`)) return
 
   try {
-    await api.delete(`/api/tasktemplates/${template.id}`)
+    await api.delete(`/tasktemplates/${template.id}`)
     loadTemplates()
   } catch (error) {
     console.error('Failed to delete template:', error)
@@ -331,7 +331,7 @@ const confirmApplyTemplate = async () => {
   }
 
   try {
-    const response = await api.post(`/api/tasktemplates/${selectedTemplate.value.id}/apply`, data)
+    const response = await api.post(`/tasktemplates/${selectedTemplate.value.id}/apply`, data)
     alert('任务创建成功！')
     showApplyModal.value = false
   } catch (error) {
