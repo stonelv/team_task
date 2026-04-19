@@ -68,7 +68,7 @@ const newProject = ref({
 
 const loadProjects = async () => {
   try {
-    const response = await api.get('/api/projects')
+    const response = await api.get('/projects')
     projects.value = response.data
   } catch (error) {
     console.error('Failed to load projects:', error)
@@ -77,7 +77,7 @@ const loadProjects = async () => {
 
 const handleCreate = async () => {
   try {
-    await api.post('/api/projects', newProject.value)
+    await api.post('/projects', newProject.value)
     showCreateModal.value = false
     newProject.value = { name: '', description: '' }
     loadProjects()
@@ -91,7 +91,7 @@ const deleteProject = async (id) => {
   if (!confirm('确定要删除这个项目吗？')) return
   
   try {
-    await api.delete(`/api/projects/${id}`)
+    await api.delete(`/projects/${id}`)
     loadProjects()
   } catch (error) {
     console.error('Failed to delete project:', error)

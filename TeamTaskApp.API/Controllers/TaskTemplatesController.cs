@@ -7,6 +7,7 @@ using TeamTaskApp.API.DTOs;
 using TeamTaskApp.API.Models;
 using TeamTaskApp.API.Services;
 using TaskModel = TeamTaskApp.API.Models.Task;
+using TaskStatus = TeamTaskApp.API.Models.TaskStatus;
 
 namespace TeamTaskApp.API.Controllers
 {
@@ -390,7 +391,7 @@ namespace TeamTaskApp.API.Controllers
                 })
                 .FirstOrDefaultAsync();
 
-            return CreatedAtAction(nameof(GetTask), "Tasks", new { id = task.Id }, response);
+            return Created($"/api/tasks/{task.Id}", response);
         }
     }
 }
