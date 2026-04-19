@@ -11,7 +11,7 @@ using TeamTaskApp.API.Data;
 namespace TeamTaskApp.API.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260419025425_AddNotificationsTable")]
+    [Migration("20260419032400_AddNotificationsTable")]
     partial class AddNotificationsTable
     {
         /// <inheritdoc />
