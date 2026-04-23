@@ -39,19 +39,19 @@
       <div class="stats-grid">
         <div class="card stat-card">
           <h3>总任务数</h3>
-          <p class="stat-number">{{ stats.totalTasks }}</p>
+          <p class="stat-number">{{ reportData.totalTasks }}</p>
         </div>
         <div class="card stat-card">
           <h3>已完成</h3>
-          <p class="stat-number stat-completed">{{ stats.completedTasks }}</p>
+          <p class="stat-number stat-completed">{{ reportData.completedTasks }}</p>
         </div>
         <div class="card stat-card">
           <h3>进行中</h3>
-          <p class="stat-number stat-in-progress">{{ stats.inProgressTasks }}</p>
+          <p class="stat-number stat-in-progress">{{ reportData.inProgressTasks }}</p>
         </div>
         <div class="card stat-card">
           <h3>待办</h3>
-          <p class="stat-number stat-todo">{{ stats.todoTasks }}</p>
+          <p class="stat-number stat-todo">{{ reportData.todoTasks }}</p>
         </div>
       </div>
 
@@ -124,12 +124,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import api from '../api'
 
 const projects = ref([])
-const tasks = ref([])
 const selectedProjectId = ref(null)
 const startDate = ref('')
 const endDate = ref('')
@@ -141,79 +140,22 @@ const estimatedHoursChart = ref(null)
 const actualHoursChart = ref(null)
 const hoursComparisonChart = ref(null)
 
+const reportData = ref({
+  totalTasks: 0,
+  completedTasks: 0,
+  inProgressTasks: 0,
+  todoTasks: 0,
+  totalEstimatedHours: 0,
+  totalActualHours: 0,
+  completionRate: 0,
+  memberReports: []
+})
+
 let charts = []
 
-const filteredTasks = computed(() => {
-  let result = tasks.value
-  
-  if (selectedProjectId.value) {
-    result = result.filter(t => t.projectId === selectedProjectId.value)
-  }
-  
-  if (startDate.value) {
-    result = result.filter(t => new Date(t.createdAt) >= new Date(startDate.value))
-  }
-  if (endDate.value) {
-    const end = new Date(endDate.value)
-    end.setHours(23, 59, 59, 999)
-    result = result.filter(t => new Date(t.createdAt) <= end)
-  }
-  
-  return result
-})
+const hasData = computed(() => reportData.value.totalTasks > 0)
 
-const hasData = computed(() => filteredTasks.value.length > 0)
-
-const stats = computed(() => {
-  const total = filteredTasks.value.length
-  const completed = filteredTasks.value.filter(t => t.status === 'Completed').length
-  const inProgress = filteredTasks.value.filter(t => t.status === 'InProgress').length
-  const todo = filteredTasks.value.filter(t => t.status === 'Todo').length
-  
-  return { totalTasks: total, completedTasks: completed, inProgressTasks: inProgress, todoTasks: todo }
-})
-
-const memberStats = computed(() => {
-  const memberMap = new Map()
-  
-  filteredTasks.value.forEach(task => {
-    const userId = task.assignedTo?.id || 0
-    const username = task.assignedTo?.username || '未分配'
-    
-    if (!memberMap.has(userId)) {
-      memberMap.set(userId, {
-        userId,
-        username,
-        totalTasks: 0,
-        completedTasks: 0,
-        inProgressTasks: 0,
-        todoTasks: 0,
-        estimatedHours: 0,
-        actualHours: 0
-      })
-    }
-    
-    const member = memberMap.get(userId)
-    member.totalTasks++
-    member.estimatedHours += task.estimatedHours || 0
-    member.actualHours += task.actualHours || 0
-    
-    if (task.status === 'Completed') {
-      member.completedTasks++
-    } else if (task.status === 'InProgress') {
-      member.inProgressTasks++
-    } else {
-      member.todoTasks++
-    }
-  })
-  
-  const result = Array.from(memberMap.values())
-  result.forEach(m => {
-    m.completionRate = m.totalTasks > 0 ? (m.completedTasks / m.totalTasks * 100) : 0
-  })
-  
-  return result.sort((a, b) => b.totalTasks - a.totalTasks)
-})
+const memberStats = computed(() => reportData.value.memberReports)
 
 const getCompletionRateClass = (rate) => {
   if (rate >= 80) return 'text-completed'
@@ -230,35 +172,33 @@ const loadProjects = async () => {
   }
 }
 
-const loadTasks = async () => {
+const loadReportData = async () => {
   loading.value = true
   try {
     const params = {}
     if (selectedProjectId.value) {
       params.projectId = selectedProjectId.value
     }
-    const response = await api.get('/api/tasks', { params })
-    tasks.value = response.data
+    if (startDate.value) {
+      params.startDate = startDate.value
+    }
+    if (endDate.value) {
+      params.endDate = endDate.value
+    }
+    
+    const response = await api.get('/api/reports/summary', { params })
+    reportData.value = response.data
   } catch (error) {
-    console.error('Failed to load tasks:', error)
+    console.error('Failed to load report data:', error)
   } finally {
     loading.value = false
   }
 }
 
 const loadData = async () => {
-  await loadTasks()
+  await loadReportData()
   await nextTick()
   renderCharts()
-}
-
-const getStatusColor = (status) => {
-  const colors = {
-    Todo: '#95a5a6',
-    InProgress: '#3498db',
-    Completed: '#2ecc71'
-  }
-  return colors[status] || '#95a5a6'
 }
 
 const renderCharts = () => {
@@ -344,9 +284,9 @@ const renderTaskCompletionChart = () => {
   charts.push(chart)
   
   const data = [
-    { value: stats.value.completedTasks, name: '已完成', itemStyle: { color: '#2ecc71' } },
-    { value: stats.value.inProgressTasks, name: '进行中', itemStyle: { color: '#3498db' } },
-    { value: stats.value.todoTasks, name: '待办', itemStyle: { color: '#95a5a6' } }
+    { value: reportData.value.completedTasks, name: '已完成', itemStyle: { color: '#2ecc71' } },
+    { value: reportData.value.inProgressTasks, name: '进行中', itemStyle: { color: '#3498db' } },
+    { value: reportData.value.todoTasks, name: '待办', itemStyle: { color: '#95a5a6' } }
   ]
   
   const option = {
