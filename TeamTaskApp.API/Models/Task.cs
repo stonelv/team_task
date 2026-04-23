@@ -34,6 +34,10 @@ namespace TeamTaskApp.API.Models
 
         public DateTime? DueDate { get; set; }
 
+        public double? EstimatedHours { get; set; }
+
+        public double? ActualHours { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public int ProjectId { get; set; }

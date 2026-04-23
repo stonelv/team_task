@@ -79,6 +79,8 @@ namespace TeamTaskApp.API.Controllers
                     Status = t.Status,
                     Priority = t.Priority,
                     DueDate = t.DueDate,
+                    EstimatedHours = t.EstimatedHours,
+                    ActualHours = t.ActualHours,
                     CreatedAt = t.CreatedAt,
                     ProjectId = t.ProjectId,
                     ProjectName = t.Project.Name,
@@ -118,6 +120,8 @@ namespace TeamTaskApp.API.Controllers
                     Status = t.Status,
                     Priority = t.Priority,
                     DueDate = t.DueDate,
+                    EstimatedHours = t.EstimatedHours,
+                    ActualHours = t.ActualHours,
                     CreatedAt = t.CreatedAt,
                     ProjectId = t.ProjectId,
                     ProjectName = t.Project.Name,
@@ -177,6 +181,7 @@ namespace TeamTaskApp.API.Controllers
                 Description = dto.Description,
                 Priority = dto.Priority,
                 DueDate = dto.DueDate,
+                EstimatedHours = dto.EstimatedHours,
                 ProjectId = projectId,
                 CreatedById = userId,
                 AssignedToId = dto.AssignedToId
@@ -197,6 +202,8 @@ namespace TeamTaskApp.API.Controllers
                     Status = t.Status,
                     Priority = t.Priority,
                     DueDate = t.DueDate,
+                    EstimatedHours = t.EstimatedHours,
+                    ActualHours = t.ActualHours,
                     CreatedAt = t.CreatedAt,
                     ProjectId = t.ProjectId,
                     ProjectName = t.Project.Name,
@@ -252,6 +259,8 @@ namespace TeamTaskApp.API.Controllers
             task.Status = dto.Status;
             task.Priority = dto.Priority;
             task.DueDate = dto.DueDate;
+            task.EstimatedHours = dto.EstimatedHours;
+            task.ActualHours = dto.ActualHours;
             task.AssignedToId = dto.AssignedToId;
 
             await _context.SaveChangesAsync();
