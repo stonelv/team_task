@@ -5,6 +5,7 @@ using System.Security.Claims;
 using TeamTaskApp.API.Data;
 using TeamTaskApp.API.DTOs;
 using TeamTaskApp.API.Models;
+using TaskStatusModel = TeamTaskApp.API.Models.TaskStatus;
 
 namespace TeamTaskApp.API.Controllers
 {
@@ -35,7 +36,6 @@ namespace TeamTaskApp.API.Controllers
 
             var query = _context.Tasks
                 .Include(t => t.AssignedTo)
-                .Include(t => t.Project)
                 .Where(t => t.Project.Members.Any(m => m.UserId == userId));
 
             if (projectId.HasValue)
@@ -68,13 +68,13 @@ namespace TeamTaskApp.API.Controllers
                         UserId = g.Key,
                         Username = assignedTo?.Username ?? "未分配",
                         TotalTasks = memberTasks.Count,
-                        CompletedTasks = memberTasks.Count(t => t.Status == TaskStatus.Completed),
-                        InProgressTasks = memberTasks.Count(t => t.Status == TaskStatus.InProgress),
-                        TodoTasks = memberTasks.Count(t => t.Status == TaskStatus.Todo),
+                        CompletedTasks = memberTasks.Count(t => t.Status == TaskStatusModel.Completed),
+                        InProgressTasks = memberTasks.Count(t => t.Status == TaskStatusModel.InProgress),
+                        TodoTasks = memberTasks.Count(t => t.Status == TaskStatusModel.Todo),
                         EstimatedHours = memberTasks.Sum(t => t.EstimatedHours ?? 0),
                         ActualHours = memberTasks.Sum(t => t.ActualHours ?? 0),
                         CompletionRate = memberTasks.Count > 0
-                            ? (double)memberTasks.Count(t => t.Status == TaskStatus.Completed) / memberTasks.Count * 100
+                            ? (double)memberTasks.Count(t => t.Status == TaskStatusModel.Completed) / memberTasks.Count * 100
                             : 0
                     };
                 })
@@ -82,14 +82,14 @@ namespace TeamTaskApp.API.Controllers
                 .ToList();
 
             var totalTasks = tasks.Count;
-            var completedTasks = tasks.Count(t => t.Status == TaskStatus.Completed);
+            var completedTasks = tasks.Count(t => t.Status == TaskStatusModel.Completed);
 
             var summary = new ReportSummaryDto
             {
                 TotalTasks = totalTasks,
                 CompletedTasks = completedTasks,
-                InProgressTasks = tasks.Count(t => t.Status == TaskStatus.InProgress),
-                TodoTasks = tasks.Count(t => t.Status == TaskStatus.Todo),
+                InProgressTasks = tasks.Count(t => t.Status == TaskStatusModel.InProgress),
+                TodoTasks = tasks.Count(t => t.Status == TaskStatusModel.Todo),
                 TotalEstimatedHours = tasks.Sum(t => t.EstimatedHours ?? 0),
                 TotalActualHours = tasks.Sum(t => t.ActualHours ?? 0),
                 CompletionRate = totalTasks > 0 ? (double)completedTasks / totalTasks * 100 : 0,
