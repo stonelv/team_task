@@ -17,6 +17,8 @@ namespace TeamTaskApp.API.DTOs
 
         public DateTime? DueDate { get; set; }
 
+        public double? EstimatedHours { get; set; }
+
         public int? AssignedToId { get; set; }
     }
 
@@ -35,6 +37,10 @@ namespace TeamTaskApp.API.DTOs
 
         public DateTime? DueDate { get; set; }
 
+        public double? EstimatedHours { get; set; }
+
+        public double? ActualHours { get; set; }
+
         public int? AssignedToId { get; set; }
     }
 
@@ -46,6 +52,8 @@ namespace TeamTaskApp.API.DTOs
         public TaskStatusModel Status { get; set; }
         public TaskPriority Priority { get; set; }
         public DateTime? DueDate { get; set; }
+        public double? EstimatedHours { get; set; }
+        public double? ActualHours { get; set; }
         public DateTime CreatedAt { get; set; }
         public int ProjectId { get; set; }
         public string ProjectName { get; set; } = string.Empty;
